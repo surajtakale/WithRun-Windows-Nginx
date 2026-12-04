@@ -3,7 +3,7 @@
 .SYNOPSIS
   Localhost nginx reverse proxy for WithRun edge clients.
 .NOTES
-  Double-click Install.bat (admin elevation). App URL: config\install-settings.ps1
+  Double-click Install.bat (admin elevation). Routes via X-Nas-Host on localhost.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -280,7 +280,7 @@ function Set-WithrunNginxEdgeState {
         NginxExe    = $NginxExe
         NginxRoot   = $NginxRoot
         ListenPort          = $ListenPort
-        DefaultAppUpstream  = $DefaultAppUpstream
+        DefaultAppUpstream  = $script:EffectiveDefaultAppUpstream
         UpdatedAt           = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     ($state | ConvertTo-Json) | Set-Content -Path $statePath -Encoding UTF8
@@ -309,7 +309,7 @@ function Ensure-WithrunNginxStartupTask {
         NginxExe        = $NginxExe
         NginxRoot       = $NginxRoot
         ListenPort         = $ListenPort
-        DefaultAppUpstream = $DefaultAppUpstream
+        DefaultAppUpstream = $script:EffectiveDefaultAppUpstream
         UpdatedAt          = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     Set-WithrunNginxEdgeState -NginxExe $NginxExe -NginxRoot $NginxRoot -ListenPort $ListenPort
@@ -352,12 +352,12 @@ $startScript
     }
 }
 
-function Resolve-InstallDefaultAppUpstream {
+function Resolve-OptionalDefaultAppUpstream {
     $settingsFile = Join-Path $ScriptDir 'config\install-settings.ps1'
     if (Test-Path -LiteralPath $settingsFile) {
         . $settingsFile
         if ($WithrunDefaultAppUpstream) {
-            Write-LogLine 'INFO' 'Loaded default app upstream from config\install-settings.ps1'
+            Write-LogLine 'INFO' 'Loaded optional default app upstream from config\install-settings.ps1'
             return [string]$WithrunDefaultAppUpstream
         }
     }
@@ -365,12 +365,7 @@ function Resolve-InstallDefaultAppUpstream {
         Write-LogLine 'INFO' 'Using default app upstream from install command line'
         return $DefaultAppUpstream
     }
-    Stop-InstallerWithError -UserMessage 'Default app upstream is not configured.' -TechnicalDetail @"
-Copy config\install-settings.ps1.example to config\install-settings.ps1
-and set `$WithrunDefaultAppUpstream, then run Install.bat again.
-
-Or run: withrun-edge-nginx-setup.ps1 -DefaultAppUpstream https://your-app.example
-"@
+    return $null
 }
 
 function Invoke-WithrunEdgeSetup {
@@ -378,8 +373,18 @@ function Invoke-WithrunEdgeSetup {
         Stop-InstallerWithError -UserMessage 'Invalid listen port.' -TechnicalDetail "ListenPort must be 1-65535 (got $ListenPort)."
     }
 
-    $defaultApp = Normalize-AppUpstreamBase -Url (Resolve-InstallDefaultAppUpstream)
-    $defaultAppHost = Get-AppProxyHostFromUpstream -AppUpstream $defaultApp
+    $defaultAppRaw = Resolve-OptionalDefaultAppUpstream
+    if ($defaultAppRaw) {
+        $defaultApp = Normalize-AppUpstreamBase -Url $defaultAppRaw
+        $defaultAppHost = Get-AppProxyHostFromUpstream -AppUpstream $defaultApp
+        Write-LogLine 'INFO' "Optional default upstream when X-Nas-Host is empty: $defaultApp"
+    }
+    else {
+        $defaultApp = ''
+        $defaultAppHost = ''
+        Write-LogLine 'INFO' 'Header-only mode: each request must send X-Nas-Host (no install-time default).'
+    }
+    $script:EffectiveDefaultAppUpstream = $defaultApp
 
     Write-LogLine 'INFO' 'WithRun localhost nginx proxy'
     Write-LogLine 'INFO' "Listen: 127.0.0.1:$ListenPort  (and [::1])"

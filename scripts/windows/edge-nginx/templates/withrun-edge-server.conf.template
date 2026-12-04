@@ -35,6 +35,11 @@ server {
         if ($nas_upstream = "") {
             set $nas_upstream "{{DEFAULT_APP_UPSTREAM}}";
         }
+        if ($nas_upstream = "") {
+            add_header Cache-Control "no-store";
+            default_type text/plain;
+            return 400 "X-Nas-Host header is required.\n";
+        }
 
         proxy_pass         $nas_upstream;
         proxy_ssl_server_name on;

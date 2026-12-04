@@ -1,1 +1,1 @@
-﻿# Unused. Configure install-settings.ps1 (see install-settings.ps1.example).
+﻿# Unused. Optional fallback upstream: install-settings.ps1 (see install-settings.ps1.example).

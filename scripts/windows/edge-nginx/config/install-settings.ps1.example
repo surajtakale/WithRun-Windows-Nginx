@@ -1,4 +1,4 @@
-# Copy to install-settings.ps1 and set your app upstream (not committed to client repos).
-# Used only at install time; not shown on the public health check page.
-
-$WithrunDefaultAppUpstream = 'https://your-app.example'
+# Optional. Copy to install-settings.ps1 only if you want a fallback upstream when
+# the client does not send X-Nas-Host (not committed to client repos).
+#
+# $WithrunDefaultAppUpstream = 'https://your-app.example'
