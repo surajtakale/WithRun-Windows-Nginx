@@ -1,0 +1,21 @@
+scripts/windows/edge-nginx/templates/withrun-edge-server.conf.template
+  s_6f3db6b8bcba37::t_e4b140813ed36c 2,15,18-35,58-59,63-74
+  s_6f3db6b8bcba37::t_8dad6411970636 14,16-17
+  s_6f3db6b8bcba37::t_5b58085163bc63 75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9fe8d21ec82ddca3ce7215a616386588d774688e",
+  "prompts": {},
+  "sessions": {
+    "s_6f3db6b8bcba37": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7d29eb4-f01a-4a1c-a4f4-e037902e28cc",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
