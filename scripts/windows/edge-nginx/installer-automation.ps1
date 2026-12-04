@@ -149,7 +149,7 @@ function Remove-IncompleteNginxRoot {
     try {
         Remove-Item -LiteralPath $Root -Recurse -Force -ErrorAction Stop
     } catch {
-        Invoke-InstallerAutomationLog 'WARN' "Could not remove $Root: $($_.Exception.Message)" $OnLog
+        Invoke-InstallerAutomationLog 'WARN' "Could not remove ${Root}: $($_.Exception.Message)" $OnLog
     }
 }
 
@@ -194,7 +194,7 @@ function Copy-NginxTreeToCanonicalRoot {
             Rename-Item -LiteralPath $destRoot -NewName $backupName -Force
             Invoke-InstallerAutomationLog 'INFO' "Backed up existing $destRoot to C:\$backupName" $OnLog
         } catch {
-            Invoke-InstallerAutomationLog 'WARN' "Could not backup $destRoot: $($_.Exception.Message)" $OnLog
+            Invoke-InstallerAutomationLog 'WARN' "Could not backup ${destRoot}: $($_.Exception.Message)" $OnLog
             return $null
         }
     }
