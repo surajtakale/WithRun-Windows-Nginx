@@ -1,0 +1,34 @@
+scripts/windows/edge-nginx/Install-Production.bat
+  h_99e3c2d08ea6ea 1-27
+scripts/windows/edge-nginx/Install-Testing.bat
+  h_99e3c2d08ea6ea 1-27
+scripts/windows/edge-nginx/README.txt
+  h_99e3c2d08ea6ea 1-56
+scripts/windows/edge-nginx/config/environments.ps1
+  h_99e3c2d08ea6ea 1-38
+scripts/windows/edge-nginx/installer-logging.ps1
+  h_99e3c2d08ea6ea 1-96
+scripts/windows/edge-nginx/invoke-elevated-setup.ps1
+  h_99e3c2d08ea6ea 1-113
+scripts/windows/edge-nginx/platform-requirements.ps1
+  h_99e3c2d08ea6ea 1-133
+scripts/windows/edge-nginx/start-withrun-nginx.ps1
+  h_99e3c2d08ea6ea 1-76
+scripts/windows/edge-nginx/static/check_nginx_health.html
+  h_99e3c2d08ea6ea 1-227
+scripts/windows/edge-nginx/templates/withrun-edge-server.conf.template
+  h_99e3c2d08ea6ea 1-46
+scripts/windows/edge-nginx/withrun-edge-nginx-setup.ps1
+  h_99e3c2d08ea6ea 1-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9e56741daa90d9c37d22524e4c6e02c04000a38",
+  "prompts": {},
+  "humans": {
+    "h_99e3c2d08ea6ea": {
+      "author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
