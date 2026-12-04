@@ -203,6 +203,23 @@ function Ensure-IncludeWithrunConf([string] $NginxConf, [string] $IncludeName) {
     Write-LogLine 'STEP' "Added include $IncludeName to nginx.conf (backup: $backup)"
 }
 
+function Ensure-ServerNamesHashInNginxConf([string] $NginxConf) {
+    if (-not (Test-Path -LiteralPath $NginxConf)) {
+        throw "nginx.conf not found at: $NginxConf"
+    }
+    $content = Get-Content -LiteralPath $NginxConf -Raw
+    if ($content -match 'server_names_hash_bucket_size') { return }
+    if ($content -notmatch 'http\s*\{') {
+        throw "nginx.conf has no http { } block: $NginxConf"
+    }
+    $line = "    server_names_hash_bucket_size 128;"
+    $content = $content -replace '(http\s*\{)', "`$1`r`n$line"
+    $backup = "$NginxConf.bak-servernames-$(Get-Date -Format yyyyMMddHHmmss)"
+    Copy-Item -LiteralPath $NginxConf -Destination $backup
+    Write-Utf8NoBomFile -Path $NginxConf -Content $content
+    Write-LogLine 'STEP' "Added server_names_hash_bucket_size to nginx.conf (backup: $backup)"
+}
+
 function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
     if (-not (Test-Path -LiteralPath $NginxConf)) {
         throw "nginx.conf not found at: $NginxConf"
@@ -472,6 +489,7 @@ Copy the full edge-nginx folder from the repo (do not run setup.ps1 from an inco
     }
 
     $mainConf = Join-Path $confDir 'nginx.conf'
+    Ensure-ServerNamesHashInNginxConf $mainConf
     Ensure-WebsocketMapInNginxConf $mainConf
     Ensure-IncludeWithrunConf $mainConf $includeName
 
