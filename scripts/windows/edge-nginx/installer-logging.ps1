@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   Dual-path installer logging (local logs\ + %TEMP%\withrun-edge-nginx\latest.log).
 #>

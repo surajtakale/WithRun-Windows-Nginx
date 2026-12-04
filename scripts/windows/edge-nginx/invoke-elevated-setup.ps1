@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   Double-click entry: requests UAC elevation, then runs withrun-edge-nginx-setup.ps1.
   If the user cancels UAC, shows an error dialog and exits non-zero.
@@ -61,10 +61,27 @@ Assert-WithrunSupportedPlatform -OnFailure {
 }
 
 if (Test-IsAdmin) {
-    Write-InstallerLog 'INFO' 'Already elevated — running withrun-edge-nginx-setup.ps1 in this window'
-    & $SetupScript -Environment $Environment
-    $code = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
-    Write-InstallerLog 'INFO' "Setup finished with exit code $code (setup window handles pause on failure)"
+    Write-InstallerLog 'INFO' 'Already elevated - running withrun-edge-nginx-setup.ps1 in this window'
+    $code = 0
+    try {
+        & $SetupScript -Environment $Environment
+        if (-not $?) {
+            $code = 1
+        } elseif ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+            $code = [int]$LASTEXITCODE
+        }
+    } catch {
+        Write-InstallerLog 'ERROR' "Setup script failed: $($_.Exception.Message)"
+        if ($_.InvocationInfo -and $_.InvocationInfo.PositionMessage) {
+            Write-InstallerLog 'ERROR' $_.InvocationInfo.PositionMessage
+        }
+        $code = 1
+    }
+    Write-InstallerLog 'INFO' "Setup finished with exit code $code"
+    if ($code -ne 0) {
+        Show-InstallerLogLocations
+        Wait-InstallerConsolePause
+    }
     exit $code
 }
 

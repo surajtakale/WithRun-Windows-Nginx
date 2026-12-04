@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   Starts nginx after reboot if the health check is not already OK.
   Invoked by scheduled task WithRunEdgeNginx (At system startup).
@@ -19,7 +19,7 @@ function Write-StartupLog([string] $Message) {
 }
 
 if (-not (Test-Path $StatePath)) {
-    Write-StartupLog 'No config\nginx-edge.state.json — skip (run installer first).'
+    Write-StartupLog 'No config\nginx-edge.state.json  -  skip (run installer first).'
     exit 0
 }
 
@@ -46,11 +46,11 @@ $healthUri = "http://127.0.0.1:$port/check_nginx_health"
 try {
     $response = Invoke-WebRequest -Uri $healthUri -UseBasicParsing -TimeoutSec 10
     if ($response.StatusCode -eq 200) {
-        Write-StartupLog 'nginx already healthy — nothing to do.'
+        Write-StartupLog 'nginx already healthy  -  nothing to do.'
         exit 0
     }
 } catch {
-    Write-StartupLog "Health check before start failed — will start nginx. ($($_.Exception.Message))"
+    Write-StartupLog "Health check before start failed  -  will start nginx. ($($_.Exception.Message))"
 }
 
 try {

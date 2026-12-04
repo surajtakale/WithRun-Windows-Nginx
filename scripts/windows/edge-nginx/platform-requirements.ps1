@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
   OS / PowerShell preflight for WithRun edge nginx installer.
 #>
@@ -99,9 +99,9 @@ Windows 7, Windows 8 / 8.1, and Windows Server 2012 R2 are not supported.
         }
     }
 
-    # 1809 — winget is commonly available from here on client SKUs
+    # 1809  -  winget is commonly available from here on client SKUs
     if ($isWorkstation -and $osInfo.Build -lt 17763) {
-        $warnings += 'Windows build is below version 1809 (17763). Automatic nginx install via winget may be unavailable — pre-install nginx or use Chocolatey.'
+        $warnings += 'Windows build is below version 1809 (17763). Automatic nginx install via winget may be unavailable  -  pre-install nginx or use Chocolatey.'
     }
 
     return [PSCustomObject]@{

@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   Install/configure nginx for WithRun same-origin NAS (/webapi/) + WMS app.
@@ -36,7 +36,7 @@ function Initialize-InstallerLog {
     if ($script:LogPath) {
         Write-LogLine 'INFO' "Local log: $script:LogPath"
     } else {
-        Write-LogLine 'WARN' "Could not create log under $LogDir — using TEMP fallback only."
+        Write-LogLine 'WARN' "Could not create log under $LogDir  -  using TEMP fallback only."
     }
     Write-LogLine 'INFO' "Fallback log: $script:InstallerFallbackLogPath"
 }
@@ -139,7 +139,7 @@ What to do:
   2. Double-click Install-Production.bat or Install-Testing.bat (not the .ps1 file).
   3. When Windows asks, click Yes on the administrator (UAC) prompt.
 
-If you already clicked Yes and still see this message, contact IT — your account may not have admin rights on this PC.
+If you already clicked Yes and still see this message, contact IT  -  your account may not have admin rights on this PC.
 "@
     Stop-InstallerWithError -UserMessage 'Administrator rights are required.' -TechnicalDetail $msg -ExitCode 2
 }
@@ -169,13 +169,13 @@ function Install-NginxPortable {
         return "$root\nginx.exe"
     }
 
-    Write-LogLine 'STEP' 'nginx not found — installing via winget (nginxinc.nginx)'
+    Write-LogLine 'STEP' 'nginx not found  -  installing via winget (nginxinc.nginx)'
     $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
     if ($winget) {
         & winget install -e --id nginxinc.nginx --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_ }
         Write-LogLine 'INFO' "winget exit code: $LASTEXITCODE"
         if ($LASTEXITCODE -ne 0) {
-            Write-LogLine 'WARN' 'winget did not report success — will try Chocolatey or fail.'
+            Write-LogLine 'WARN' 'winget did not report success  -  will try Chocolatey or fail.'
         }
         $found = Find-NginxExe
         if ($found) { return $found }
@@ -221,7 +221,7 @@ function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
 
     $snippet = @'
 
-    # WithRun — WebSocket upgrade (added by withrun-edge-nginx-setup)
+    # WithRun  -  WebSocket upgrade (added by withrun-edge-nginx-setup)
     map $http_upgrade $connection_upgrade {
         default upgrade;
         ''      close;
@@ -244,7 +244,7 @@ function Test-NginxHealthEndpoint {
         $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 15
         return $response.StatusCode -eq 200
     } catch {
-        Write-LogLine 'WARN' "Health check failed for $uri — $($_.Exception.Message)"
+        Write-LogLine 'WARN' "Health check failed for $uri  -  $($_.Exception.Message)"
         return $false
     }
 }
@@ -261,11 +261,22 @@ function Get-AppProxySslBlock {
 "@
 }
 
+function Normalize-NasHostValue {
+    param([string] $NasHost)
+    if (-not $NasHost) { return $NasHost }
+    $value = $NasHost.Trim().TrimEnd('/')
+    if ($value -match '^(?i)https?://(.+)$') {
+        $value = $Matches[1]
+    }
+    return $value.TrimEnd('/')
+}
+
 function Expand-TemplateFile {
     param([string] $Path, [hashtable] $Vars)
     $text = Get-Content $Path -Raw
     foreach ($k in $Vars.Keys) {
-        $text = $text.Replace("{{$k}}", [string] $Vars[$k])
+        $placeholder = '{{' + $k + '}}'
+        $text = $text.Replace($placeholder, [string] $Vars[$k])
     }
     return $text
 }
@@ -339,7 +350,7 @@ function Ensure-WithrunNginxStartupTask {
             -Settings $settings `
             -Principal $principal `
             -Force | Out-Null
-        Write-LogLine 'STEP' "Registered scheduled task '$taskName' — nginx starts at each system boot"
+        Write-LogLine 'STEP' "Registered scheduled task '$taskName'  -  nginx starts at each system boot"
     } catch {
         Stop-InstallerWithError -UserMessage 'Could not register nginx startup task.' -TechnicalDetail @"
 Failed to create Windows scheduled task '$taskName'.
@@ -360,6 +371,8 @@ function Invoke-WithrunEdgeSetup {
     if ($NasHost) { $envCfg.NasHost = $NasHost }
     if ($AppUpstream) { $envCfg.AppUpstream = $AppUpstream }
 
+    $envCfg.NasHost = Normalize-NasHostValue -NasHost $envCfg.NasHost
+
     if ($envCfg.NasHost -match '^REPLACE_') {
         Stop-InstallerWithError -UserMessage 'NAS host is not configured.' -TechnicalDetail @"
 Set NAS host:port in config\environments.ps1
@@ -372,7 +385,7 @@ Current value: $($envCfg.NasHost)
     $nasUrl = "http://$($envCfg.NasHost)"
     $nasHeader = $envCfg.NasHost
 
-    Write-LogLine 'INFO' "WithRun edge nginx setup — $($envCfg.DisplayName)"
+    Write-LogLine 'INFO' "WithRun edge nginx setup  -  $($envCfg.DisplayName)"
     Write-LogLine 'INFO' "Listen port: $ListenPort  server_name: $($envCfg.ServerName)"
 
     if (-not $SkipInstall -and -not $WhatIfPreference) {
@@ -460,7 +473,7 @@ Open in a browser: http://127.0.0.1:$ListenPort/check_nginx_health
 
 Common causes:
   - Port $ListenPort is in use (IIS / another service)
-  - nginx did not start — check Windows Event Log and the log file below
+  - nginx did not start  -  check Windows Event Log and the log file below
   - Firewall blocking local HTTP
 "@
     }

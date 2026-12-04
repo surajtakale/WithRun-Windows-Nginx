@@ -1,19 +1,19 @@
-# Presets for edge nginx (same-origin /webapi/ → NAS, / → app).
+﻿# Presets for edge nginx (same-origin /webapi/ -> NAS, / -> app).
 # Override NAS or app targets on the setup command line when needed.
 
 $script:WithrunEdgeEnvironments = @{
     Production = @{
         DisplayName = 'Production (palmonas-wms.elastic.run)'
         ServerName  = 'palmonas-wms.elastic.run'
-        # DSM File Station — set your production NAS host:port
-        NasHost     = 'http://14.99.243.70:5000/'
-        # Non-/webapi/ traffic → production WMS (adjust if your edge uses an internal upstream)
+        # DSM File Station - host:port only (no http:// prefix)
+        NasHost     = '14.99.243.70:5000'
+        # Non-/webapi/ traffic -> production WMS (adjust if your edge uses an internal upstream)
         AppUpstream = 'https://palmonas-wms.elastic.run'
     }
     Testing = @{
         DisplayName = 'Testing (beta-withrun.elastic.run)'
         ServerName  = 'beta-withrun.elastic.run'
-        NasHost     = 'http://14.99.243.70:5000/'
+        NasHost     = '14.99.243.70:5000'
         AppUpstream = 'https://beta-withrun.elastic.run'
     }
 }
