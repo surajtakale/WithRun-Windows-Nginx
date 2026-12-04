@@ -39,8 +39,9 @@ WHAT IT DOES
 - Writes nginx conf: /webapi/ → NAS, / → app upstream
 - Adds /check_nginx_health HTML page
 - Runs nginx -t, reload, and verifies the health page (not an IIS default site)
-- Registers Windows scheduled task "WithRunEdgeNginx" (At system startup) so nginx
-  starts again after reboot; boot log: logs\nginx-startup.log
+- Copies boot scripts to C:\ProgramData\WithRun-EdgeNginx (so SYSTEM can run them after reboot;
+  not from Downloads). Registers scheduled task "WithRunEdgeNginx"; boot log:
+  C:\ProgramData\WithRun-EdgeNginx\logs\nginx-startup.log
 
 Public sites (beta-withrun.elastic.run / palmonas-wms.elastic.run) usually use the same routing on your Linux TLS edge; this Windows package is for local/jump-box nginx with the same rules.
 

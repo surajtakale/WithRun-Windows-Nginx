@@ -157,31 +157,22 @@ function Get-NginxRoot([string] $NginxExe) {
     return Split-Path -Parent $NginxExe
 }
 
-function Install-NginxPortable {
-    $onLog = ${function:Write-InstallerAutomationLog}
-
-    $found = Find-NginxExe
-    if ($found) {
-        Write-LogLine 'INFO' "Using nginx.exe at: $found"
-        return $found
-    }
+function Install-NginxViaPackageManagers {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
 
     Write-LogLine 'STEP' 'nginx not found  -  installing via winget (nginxinc.nginx)'
     $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
     if ($winget) {
         & winget install -e --id nginxinc.nginx --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_ }
-        Write-LogLine 'INFO' "winget exit code: $LASTEXITCODE"
-        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) {
-            # -1978335189: package already installed
-            Write-LogLine 'WARN' 'winget did not report success  -  will search disk and try other installers.'
+        $wingetCode = if ($null -ne $LASTEXITCODE) { [int]$LASTEXITCODE } else { 0 }
+        Write-LogLine 'INFO' "winget exit code: $wingetCode"
+        if (-not (Test-WingetInstallSucceeded -ExitCode $wingetCode)) {
+            Write-LogLine 'WARN' 'winget did not report success  -  will try Chocolatey or download to C:\nginx.'
         }
-        Write-LogLine 'INFO' 'Refreshing PATH and scanning WinGet package folders for nginx.exe'
         Sync-InstallerProcessPath
-        $found = Find-NginxExe
-        if ($found) {
-            Write-LogLine 'INFO' "Found nginx.exe at: $found"
-            return $found
-        }
+    } else {
+        Write-LogLine 'WARN' 'winget.exe not found  -  will try Chocolatey or download to C:\nginx.'
     }
 
     $choco = Get-Command choco.exe -ErrorAction SilentlyContinue
@@ -189,41 +180,34 @@ function Install-NginxPortable {
         Write-LogLine 'STEP' 'Trying Chocolatey package: nginx'
         & choco install nginx -y --no-progress 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_ }
         Write-LogLine 'INFO' "chocolatey exit code: $LASTEXITCODE"
-        $found = Find-NginxExe
-        if ($found) {
-            Write-LogLine 'INFO' "Found nginx.exe at: $found"
-            return $found
-        }
+        Sync-InstallerProcessPath
     }
 
-    $found = Install-NginxExtractToCanonicalRoot -OnLog $onLog
-    if ($found) { return $found }
-
-    Stop-InstallerWithError -UserMessage 'Could not install nginx automatically.' -TechnicalDetail @"
-The installer tried winget, Chocolatey, and downloading nginx to C:\nginx.
-
-Double-click Install-Testing.bat or Install-Production.bat again.
-If it still fails, check the log path shown above and contact IT.
-"@
+    $ErrorActionPreference = $prevEap
 }
 
 function Ensure-IncludeWithrunConf([string] $NginxConf, [string] $IncludeName) {
-    if (-not (Test-Path $NginxConf)) { return }
-    $content = Get-Content $NginxConf -Raw
+    if (-not (Test-Path -LiteralPath $NginxConf)) {
+        throw "nginx.conf not found at: $NginxConf"
+    }
+    $content = Get-Content -LiteralPath $NginxConf -Raw
     if ($content -match [regex]::Escape($IncludeName)) { return }
     $line = "    include $IncludeName;"
-    if ($content -match 'http\s*\{') {
-        $content = $content -replace '(http\s*\{)', "`$1`r`n$line"
-        $backup = "$NginxConf.bak-include-$(Get-Date -Format yyyyMMddHHmmss)"
-        Copy-Item $NginxConf $backup
-        Write-Utf8NoBomFile -Path $NginxConf -Content $content
-        Write-LogLine 'STEP' "Added include $IncludeName to nginx.conf (backup: $backup)"
+    if ($content -notmatch 'http\s*\{') {
+        throw "nginx.conf has no http { } block: $NginxConf"
     }
+    $content = $content -replace '(http\s*\{)', "`$1`r`n$line"
+    $backup = "$NginxConf.bak-include-$(Get-Date -Format yyyyMMddHHmmss)"
+    Copy-Item -LiteralPath $NginxConf -Destination $backup
+    Write-Utf8NoBomFile -Path $NginxConf -Content $content
+    Write-LogLine 'STEP' "Added include $IncludeName to nginx.conf (backup: $backup)"
 }
 
 function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
-    if (-not (Test-Path $NginxConf)) { return }
-    $content = Get-Content $NginxConf -Raw
+    if (-not (Test-Path -LiteralPath $NginxConf)) {
+        throw "nginx.conf not found at: $NginxConf"
+    }
+    $content = Get-Content -LiteralPath $NginxConf -Raw
     if ($content -match 'map\s+\$http_upgrade\s+\$connection_upgrade') { return }
 
     $snippet = @'
@@ -235,23 +219,14 @@ function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
     }
 '@
 
-    if ($content -match 'http\s*\{') {
-        $content = $content -replace '(http\s*\{)', "`$1$snippet"
-        $backup = "$NginxConf.bak-$(Get-Date -Format yyyyMMddHHmmss)"
-        Copy-Item $NginxConf $backup
-        Write-Utf8NoBomFile -Path $NginxConf -Content $content
-        Write-LogLine 'STEP' "Added websocket map to nginx.conf (backup: $backup)"
+    if ($content -notmatch 'http\s*\{') {
+        throw "nginx.conf has no http { } block: $NginxConf"
     }
-}
-
-function Test-NginxHealthEndpoint {
-    param([int] $Port)
-    $uri = "http://127.0.0.1:$Port/check_nginx_health"
-    $ok = Test-WithrunNginxHealthEndpoint -Port $Port
-    if (-not $ok) {
-        Write-LogLine 'WARN' "Health check failed for $uri (not the WithRun nginx page; IIS or another site may be on this port)"
-    }
-    return $ok
+    $content = $content -replace '(http\s*\{)', "`$1$snippet"
+    $backup = "$NginxConf.bak-$(Get-Date -Format yyyyMMddHHmmss)"
+    Copy-Item -LiteralPath $NginxConf -Destination $backup
+    Write-Utf8NoBomFile -Path $NginxConf -Content $content
+    Write-LogLine 'STEP' "Added websocket map to nginx.conf (backup: $backup)"
 }
 
 function Get-AppProxySslBlock {
@@ -278,7 +253,7 @@ function Normalize-NasHostValue {
 
 function Expand-TemplateFile {
     param([string] $Path, [hashtable] $Vars)
-    $text = Get-Content $Path -Raw
+    $text = Get-Content -LiteralPath $Path -Raw
     foreach ($k in $Vars.Keys) {
         $placeholder = '{{' + $k + '}}'
         $text = $text.Replace($placeholder, [string] $Vars[$k])
@@ -331,7 +306,17 @@ function Ensure-WithrunNginxStartupTask {
         return
     }
 
+    $state = @{
+        NginxExe    = $NginxExe
+        NginxRoot   = $NginxRoot
+        ListenPort  = $ListenPort
+        Environment = $Environment
+        UpdatedAt   = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    }
     Set-WithrunNginxEdgeState -NginxExe $NginxExe -NginxRoot $NginxRoot -ListenPort $ListenPort
+    $bootDir = Publish-WithrunEdgeNginxBootAssets -SourceScriptDir $ScriptDir -State $state
+    $startScript = Join-Path $bootDir 'start-withrun-nginx.ps1'
+    Write-LogLine 'STEP' "Published boot assets to $bootDir (scheduled task uses this path, not Downloads)"
 
     $arg = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startScript`""
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
@@ -390,22 +375,51 @@ Current value: $($envCfg.NasHost)
     $nasUrl = "http://$($envCfg.NasHost)"
     $nasHeader = $envCfg.NasHost
 
+    if ($ListenPort -lt 1 -or $ListenPort -gt 65535) {
+        Stop-InstallerWithError -UserMessage 'Invalid listen port.' -TechnicalDetail "ListenPort must be 1-65535 (got $ListenPort)."
+    }
+
     Write-LogLine 'INFO' "WithRun edge nginx setup  -  $($envCfg.DisplayName)"
     Write-LogLine 'INFO' "Listen port: $ListenPort  server_name: $($envCfg.ServerName)"
 
+    $onLog = ${function:Write-InstallerAutomationLog}
     if (-not $SkipInstall -and -not $WhatIfPreference) {
-        $nginxExe = Find-NginxExe
+        $nginxExe = Ensure-NginxCanonicalForWithrun -OnLog $onLog -InstallMissing {
+            Install-NginxViaPackageManagers
+        }
         if (-not $nginxExe) {
-            $nginxExe = Install-NginxPortable
+            Stop-InstallerWithError -UserMessage 'Could not install nginx automatically.' -TechnicalDetail @"
+The installer tried winget, Chocolatey, WinGet package folders, and downloading to C:\nginx.
+
+Double-click Install-Testing.bat or Install-Production.bat again.
+If it still fails, check the log path shown above and contact IT.
+"@
         }
     } else {
-        $nginxExe = Find-NginxExe
+        $nginxExe = Ensure-NginxCanonicalForWithrun -OnLog $onLog
         if (-not $nginxExe) {
             Stop-InstallerWithError -UserMessage 'nginx.exe not found.' -TechnicalDetail 'Install nginx first, or run without -SkipInstall.'
         }
     }
 
+    $canonicalExe = Get-WithrunCanonicalNginxExe
+    if ($nginxExe -ine $canonicalExe) {
+        Stop-InstallerWithError -UserMessage 'nginx must run from C:\nginx.' -TechnicalDetail @"
+Unexpected nginx.exe path: $nginxExe
+Expected: $canonicalExe
+
+Re-run Install-Testing.bat or Install-Production.bat.
+"@
+    }
+
     $nginxRoot = Get-NginxRoot $nginxExe
+    if (-not (Test-NginxInstallLayout -NginxExe $nginxExe)) {
+        Stop-InstallerWithError -UserMessage 'nginx installation is incomplete.' -TechnicalDetail @"
+Expected a full nginx tree under C:\nginx (nginx.exe, conf\nginx.conf, html\).
+
+Re-run Install-Testing.bat or Install-Production.bat.
+"@
+    }
     $confDir = Join-Path $nginxRoot 'conf'
     $confOut = Join-Path $confDir 'withrun-edge.conf'
     $includeName = 'withrun-edge.conf'
@@ -427,6 +441,20 @@ Current value: $($envCfg.NasHost)
 
     $confTemplate = Join-Path $ScriptDir 'templates\withrun-edge-server.conf.template'
     $htmlTemplate = Join-Path $ScriptDir 'static\check_nginx_health.html'
+    foreach ($required in @($confTemplate, $htmlTemplate)) {
+        if (-not (Test-Path -LiteralPath $required)) {
+            Stop-InstallerWithError -UserMessage 'Installer files are missing.' -TechnicalDetail @"
+Missing: $required
+
+Copy the full edge-nginx folder from the repo (do not run setup.ps1 from an incomplete zip).
+"@
+        }
+    }
+
+    $htmlDir = Split-Path -Parent $htmlOut
+    if (-not (Test-Path -LiteralPath $htmlDir)) {
+        New-Item -ItemType Directory -Path $htmlDir -Force | Out-Null
+    }
 
     if ($WhatIfPreference) {
         Write-LogLine 'INFO' "WhatIf: would write $confOut"
@@ -456,24 +484,14 @@ Current value: $($envCfg.NasHost)
     Write-LogLine 'STEP' "Wrote $htmlOut"
 
     Write-LogLine 'STEP' 'Testing nginx configuration (nginx -t)'
-    $testOut = & $nginxExe -t 2>&1 | ForEach-Object { $_.ToString() }
-    foreach ($line in $testOut) { Write-LogLine 'INFO' $line }
-    if ($LASTEXITCODE -ne 0) {
-        Stop-InstallerWithError -UserMessage 'nginx configuration test failed (nginx -t).' -TechnicalDetail ($testOut -join "`n")
+    $testResult = Invoke-WithrunNginxCommand -NginxExe $nginxExe -NginxRoot $nginxRoot -ArgumentList @('-t')
+    foreach ($line in $testResult.Lines) { Write-LogLine 'INFO' $line }
+    if (-not (Test-NginxConfigTestSucceeded -Lines $testResult.Lines -ExitCode $testResult.ExitCode)) {
+        Stop-InstallerWithError -UserMessage 'nginx configuration test failed (nginx -t).' -TechnicalDetail ($testResult.Lines -join "`n")
     }
 
-    $onLog = ${function:Write-InstallerAutomationLog}
-    Ensure-HttpListenPortForNginx -Port $ListenPort -OnLog $onLog
-
-    Write-LogLine 'STEP' 'Reloading nginx (best-effort; exit code not trusted on Windows)'
-    & $nginxExe -s reload 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_.ToString() }
-    $healthOk = Test-NginxHealthEndpoint -Port $ListenPort
-    if (-not $healthOk) {
-        Write-LogLine 'STEP' 'Health check failed after reload; ensuring port is free and starting nginx'
-        Ensure-HttpListenPortForNginx -Port $ListenPort -OnLog $onLog
-        Start-WithrunNginxProcess -NginxExe $nginxExe -NginxRoot $nginxRoot -OnLog $onLog
-        $healthOk = Test-NginxHealthEndpoint -Port $ListenPort
-    }
+    Write-LogLine 'STEP' 'Starting or reloading nginx and verifying health endpoint'
+    $healthOk = Restart-WithrunNginxForSetup -NginxExe $nginxExe -NginxRoot $nginxRoot -Port $ListenPort -OnLog $onLog
 
     if (-not $healthOk) {
         Stop-InstallerWithError -UserMessage 'nginx health check failed.' -TechnicalDetail @"
@@ -529,7 +547,7 @@ try {
 } catch {
     $script:InstallerFailed = $true
     $exitCode = 1
-    if ($_.Exception.Message -notmatch '^Administrator rights are required\.|^Unsupported Windows or PowerShell version\.|^Could not install nginx|^Could not register nginx startup task\.|^nginx\.exe not found|^nginx configuration test failed|^NAS host is not configured\.|^nginx is running but the health check failed\.') {
+    if ($_.Exception.Message -notmatch '^Administrator rights are required\.|^Unsupported Windows or PowerShell version\.|^Could not install nginx|^Could not register nginx startup task\.|^nginx\.exe not found|^nginx configuration test failed|^NAS host is not configured\.|^nginx health check failed\.|^nginx installation is incomplete\.|^nginx must run from C:\\nginx\.|^Invalid listen port\.|^Installer files are missing\.|^nginx\.conf') {
         Write-LogLine 'ERROR' $_.Exception.Message
         if ($_.ScriptStackTrace) {
             Write-LogLine 'ERROR' $_.ScriptStackTrace
