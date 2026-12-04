@@ -1,0 +1,29 @@
+scripts/windows/edge-nginx/config/environments.ps1
+  s_9d8e3842997311::t_7cf1a31dfb03fd 1,8-10,16
+scripts/windows/edge-nginx/installer-logging.ps1
+  s_9d8e3842997311::t_5b5aaedc441a1d 1
+scripts/windows/edge-nginx/invoke-elevated-setup.ps1
+  s_9d8e3842997311::t_769f421a312a26 1,64-84
+scripts/windows/edge-nginx/platform-requirements.ps1
+  s_9d8e3842997311::t_0af042556a3a79 1,102,104
+scripts/windows/edge-nginx/start-withrun-nginx.ps1
+  s_9d8e3842997311::t_ad9a0704831d35 1,22,49,53
+scripts/windows/edge-nginx/withrun-edge-nginx-setup.ps1
+  s_9d8e3842997311::t_98219db4030e4b 1,39,142,172,178,224,247,264-273,278-279,353,374-375,388,476
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f5599ca009bef8a1024b215559ad5ed223a0c27c",
+  "prompts": {},
+  "sessions": {
+    "s_9d8e3842997311": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "8eca902e-ffe6-4ac7-bc2c-26f6f6b59199",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
