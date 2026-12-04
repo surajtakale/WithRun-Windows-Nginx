@@ -1,0 +1,31 @@
+scripts/windows/edge-nginx/README.txt
+  s_6f3db6b8bcba37::t_70e7dee6274beb 6-13,20
+scripts/windows/edge-nginx/templates/withrun-edge-server.conf.template
+  s_6f3db6b8bcba37::t_8bc753c44f5931 38-42
+scripts/windows/edge-nginx/config/environments.ps1
+  s_6f3db6b8bcba37::t_7628fbf0e7a6e5 1
+scripts/windows/edge-nginx/withrun-edge-nginx-setup.ps1
+  s_6f3db6b8bcba37::t_5b539f00a62eab 283
+  s_6f3db6b8bcba37::t_fa07fa402b03b8 312
+  s_6f3db6b8bcba37::t_bb9dbd8f10ed0a 355,360,368
+  s_6f3db6b8bcba37::t_23e57a7e867daf 376-387
+  s_6f3db6b8bcba37::t_975ee35bf43bc9 6
+scripts/windows/edge-nginx/config/install-settings.ps1.example
+  s_6f3db6b8bcba37::t_787ebb1e1fa8e3 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "070a008f4698cc73d3c88b1c31112a07d541093a",
+  "prompts": {},
+  "sessions": {
+    "s_6f3db6b8bcba37": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7d29eb4-f01a-4a1c-a4f4-e037902e28cc",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
