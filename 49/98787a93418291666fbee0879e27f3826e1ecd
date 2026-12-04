@@ -1,0 +1,42 @@
+scripts/windows/edge-nginx/static/check_nginx_health.html
+  s_6f3db6b8bcba37::t_02497f843c2ced 7,10-334,338-359,361,363
+  s_6f3db6b8bcba37::t_846f0d42faad32 8,364
+  s_6f3db6b8bcba37::t_8e6308d47cc718 360,362
+scripts/windows/edge-nginx/installer-automation.ps1
+  s_6f3db6b8bcba37::t_e17e0bc7a8dd58 453
+scripts/windows/edge-nginx/README.txt
+  s_6f3db6b8bcba37::t_0e1dda4e342d09 1-2,4-8,16-17
+  s_6f3db6b8bcba37::t_22233ce7488ca6 9
+  s_6f3db6b8bcba37::t_32a6ba24cde0ae 18
+scripts/windows/edge-nginx/templates/withrun-edge-server.conf.template
+  s_6f3db6b8bcba37::t_1f0153ef861b37 1
+scripts/windows/edge-nginx/withrun-edge-nginx-setup.ps1
+  s_6f3db6b8bcba37::t_a0a6b750455582 509-510,522,532-533,535
+  s_6f3db6b8bcba37::t_33c116f2efbe4a 355-375,381
+  s_6f3db6b8bcba37::t_90940a48d3c84b 476
+  s_6f3db6b8bcba37::t_17b7916e2751bc 513-521
+  s_6f3db6b8bcba37::t_bccfa70cf01cbb 4,6,10
+  s_6f3db6b8bcba37::t_0312577a387e0a 431-433
+scripts/windows/edge-nginx/config/.gitignore
+  s_6f3db6b8bcba37::t_ba880e2a83fe83 1
+scripts/windows/edge-nginx/config/install-settings.ps1.example
+  s_6f3db6b8bcba37::t_1aabd4a188c135 1-4
+scripts/windows/edge-nginx/config/environments.ps1
+  s_6f3db6b8bcba37::t_f7c7bdeb8e1767 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4998787a93418291666fbee0879e27f3826e1ecd",
+  "prompts": {},
+  "sessions": {
+    "s_6f3db6b8bcba37": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7d29eb4-f01a-4a1c-a4f4-e037902e28cc",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
