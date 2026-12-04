@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $ScriptDir 'installer-logging.ps1')
+. (Join-Path $ScriptDir 'installer-automation.ps1')
 Initialize-InstallerLogFiles -ScriptDir $ScriptDir
 $LogDir = Join-Path $ScriptDir 'logs'
 $script:LogPath = $script:InstallerPrimaryLogPath
@@ -144,19 +145,12 @@ If you already clicked Yes and still see this message, contact IT  -  your accou
     Stop-InstallerWithError -UserMessage 'Administrator rights are required.' -TechnicalDetail $msg -ExitCode 2
 }
 
-function Find-NginxExe {
-    $cmd = Get-Command nginx.exe -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-
-    $candidates = @(
-        'C:\nginx\nginx.exe',
-        'C:\tools\nginx\nginx.exe',
-        "$env:ProgramFiles\nginx\nginx.exe"
+function Write-InstallerAutomationLog {
+    param(
+        [string] $Level,
+        [string] $Message
     )
-    foreach ($c in $candidates) {
-        if (Test-Path $c) { return $c }
-    }
-    return $null
+    Write-LogLine -Level $Level -Message $Message
 }
 
 function Get-NginxRoot([string] $NginxExe) {
@@ -164,9 +158,12 @@ function Get-NginxRoot([string] $NginxExe) {
 }
 
 function Install-NginxPortable {
-    $root = 'C:\nginx'
-    if (Test-Path "$root\nginx.exe") {
-        return "$root\nginx.exe"
+    $onLog = ${function:Write-InstallerAutomationLog}
+
+    $found = Find-NginxExe
+    if ($found) {
+        Write-LogLine 'INFO' "Using nginx.exe at: $found"
+        return $found
     }
 
     Write-LogLine 'STEP' 'nginx not found  -  installing via winget (nginxinc.nginx)'
@@ -174,11 +171,17 @@ function Install-NginxPortable {
     if ($winget) {
         & winget install -e --id nginxinc.nginx --accept-package-agreements --accept-source-agreements 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_ }
         Write-LogLine 'INFO' "winget exit code: $LASTEXITCODE"
-        if ($LASTEXITCODE -ne 0) {
-            Write-LogLine 'WARN' 'winget did not report success  -  will try Chocolatey or fail.'
+        if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) {
+            # -1978335189: package already installed
+            Write-LogLine 'WARN' 'winget did not report success  -  will search disk and try other installers.'
         }
+        Write-LogLine 'INFO' 'Refreshing PATH and scanning WinGet package folders for nginx.exe'
+        Sync-InstallerProcessPath
         $found = Find-NginxExe
-        if ($found) { return $found }
+        if ($found) {
+            Write-LogLine 'INFO' "Found nginx.exe at: $found"
+            return $found
+        }
     }
 
     $choco = Get-Command choco.exe -ErrorAction SilentlyContinue
@@ -186,17 +189,21 @@ function Install-NginxPortable {
         Write-LogLine 'STEP' 'Trying Chocolatey package: nginx'
         & choco install nginx -y --no-progress 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_ }
         Write-LogLine 'INFO' "chocolatey exit code: $LASTEXITCODE"
-        if ($LASTEXITCODE -ne 0) {
-            Write-LogLine 'WARN' 'Chocolatey did not report success.'
-        }
         $found = Find-NginxExe
-        if ($found) { return $found }
+        if ($found) {
+            Write-LogLine 'INFO' "Found nginx.exe at: $found"
+            return $found
+        }
     }
 
+    $found = Install-NginxExtractToCanonicalRoot -OnLog $onLog
+    if ($found) { return $found }
+
     Stop-InstallerWithError -UserMessage 'Could not install nginx automatically.' -TechnicalDetail @"
-Install nginx manually from https://nginx.org/en/download.html
-or run: winget install nginxinc.nginx
-Then run this installer again.
+The installer tried winget, Chocolatey, and downloading nginx to C:\nginx.
+
+Double-click Install-Testing.bat or Install-Production.bat again.
+If it still fails, check the log path shown above and contact IT.
 "@
 }
 
@@ -240,13 +247,11 @@ function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
 function Test-NginxHealthEndpoint {
     param([int] $Port)
     $uri = "http://127.0.0.1:$Port/check_nginx_health"
-    try {
-        $response = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 15
-        return $response.StatusCode -eq 200
-    } catch {
-        Write-LogLine 'WARN' "Health check failed for $uri  -  $($_.Exception.Message)"
-        return $false
+    $ok = Test-WithrunNginxHealthEndpoint -Port $Port
+    if (-not $ok) {
+        Write-LogLine 'WARN' "Health check failed for $uri (not the WithRun nginx page; IIS or another site may be on this port)"
     }
+    return $ok
 }
 
 function Get-AppProxySslBlock {
@@ -457,24 +462,28 @@ Current value: $($envCfg.NasHost)
         Stop-InstallerWithError -UserMessage 'nginx configuration test failed (nginx -t).' -TechnicalDetail ($testOut -join "`n")
     }
 
+    $onLog = ${function:Write-InstallerAutomationLog}
+    Ensure-HttpListenPortForNginx -Port $ListenPort -OnLog $onLog
+
     Write-LogLine 'STEP' 'Reloading nginx (best-effort; exit code not trusted on Windows)'
     & $nginxExe -s reload 2>&1 | ForEach-Object { Write-LogLine 'INFO' $_.ToString() }
     $healthOk = Test-NginxHealthEndpoint -Port $ListenPort
     if (-not $healthOk) {
-        Write-LogLine 'STEP' 'Health check failed after reload; starting nginx'
-        Start-Process -FilePath $nginxExe -WorkingDirectory $nginxRoot -WindowStyle Hidden
-        Start-Sleep -Seconds 2
+        Write-LogLine 'STEP' 'Health check failed after reload; ensuring port is free and starting nginx'
+        Ensure-HttpListenPortForNginx -Port $ListenPort -OnLog $onLog
+        Start-WithrunNginxProcess -NginxExe $nginxExe -NginxRoot $nginxRoot -OnLog $onLog
         $healthOk = Test-NginxHealthEndpoint -Port $ListenPort
     }
 
     if (-not $healthOk) {
-        Stop-InstallerWithError -UserMessage 'nginx is running but the health check failed.' -TechnicalDetail @"
-Open in a browser: http://127.0.0.1:$ListenPort/check_nginx_health
+        Stop-InstallerWithError -UserMessage 'nginx health check failed.' -TechnicalDetail @"
+Expected the WithRun page at:
+http://127.0.0.1:$ListenPort/check_nginx_health
 
-Common causes:
-  - Port $ListenPort is in use (IIS / another service)
-  - nginx did not start  -  check Windows Event Log and the log file below
-  - Firewall blocking local HTTP
+The installer stopped IIS (W3SVC) when possible so nginx can use port $ListenPort.
+If you still see an IIS page, another program may be using that port — see the log above.
+
+Double-click Install-Testing.bat or Install-Production.bat to try again, or contact IT.
 "@
     }
 

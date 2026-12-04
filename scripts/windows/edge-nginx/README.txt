@@ -34,10 +34,11 @@ ERRORS AND LOGS
 
 WHAT IT DOES
 ------------
-- Installs nginx (winget or Chocolatey) if missing
+- Installs nginx automatically (winget, Chocolatey, or download to C:\nginx) if missing
+- Stops IIS (W3SVC) on port 80 when needed so nginx can bind (sets IIS startup to Manual)
 - Writes nginx conf: /webapi/ → NAS, / → app upstream
 - Adds /check_nginx_health HTML page
-- Runs nginx -t and reload
+- Runs nginx -t, reload, and verifies the health page (not an IIS default site)
 - Registers Windows scheduled task "WithRunEdgeNginx" (At system startup) so nginx
   starts again after reboot; boot log: logs\nginx-startup.log
 
@@ -49,6 +50,7 @@ Install-Production.bat / Install-Testing.bat  — start here (double-click)
 withrun-edge-nginx-setup.ps1                  — main logic (called by .bat)
 platform-requirements.ps1                     — OS / PowerShell preflight
 installer-logging.ps1                         — local + TEMP logging
+installer-automation.ps1                      — nginx install discovery, IIS/port 80, health check
 start-withrun-nginx.ps1                       — boot helper (scheduled task)
 config\nginx-edge.state.json                  — written by installer (nginx paths)
 config\environments.ps1                       — NAS + app URLs per environment
