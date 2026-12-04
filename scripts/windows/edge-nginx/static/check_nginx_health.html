@@ -4,21 +4,363 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>WithRun edge nginx — health</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>Health check</title>
     <style>
-      body { font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; }
-      .mono { font-family: ui-monospace, monospace; }
+      :root {
+        color-scheme: light dark;
+        --bg-0: #f8fafc;
+        --bg-1: #e2e8f0;
+        --surface: rgba(255, 255, 255, 0.72);
+        --surface-border: rgba(15, 23, 42, 0.08);
+        --text: #0f172a;
+        --text-muted: #475569;
+        --accent: #0d9488;
+        --accent-glow: rgba(13, 148, 136, 0.45);
+        --success: #059669;
+        --ring: rgba(13, 148, 136, 0.25);
+        --shadow: 0 24px 48px rgba(15, 23, 42, 0.08), 0 8px 16px rgba(15, 23, 42, 0.04);
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+        --dur-enter: 0.55s;
+        --dur-micro: 0.22s;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg-0: #020617;
+          --bg-1: #0f172a;
+          --surface: rgba(15, 23, 42, 0.65);
+          --surface-border: rgba(148, 163, 184, 0.12);
+          --text: #f1f5f9;
+          --text-muted: #94a3b8;
+          --accent: #2dd4bf;
+          --accent-glow: rgba(45, 212, 191, 0.35);
+          --success: #34d399;
+          --ring: rgba(45, 212, 191, 0.2);
+          --shadow: 0 24px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(148, 163, 184, 0.06);
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+        font-size: 16px;
+        line-height: 1.5;
+        color: var(--text);
+        background: var(--bg-0);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        overflow-x: hidden;
+      }
+
+      .backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+
+      .orb {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(72px);
+        opacity: 0.55;
+        will-change: transform;
+      }
+
+      .orb-a {
+        width: min(55vw, 420px);
+        height: min(55vw, 420px);
+        background: var(--accent-glow);
+        top: -12%;
+        left: -8%;
+        animation: drift-a 18s var(--ease-out) infinite alternate;
+      }
+
+      .orb-b {
+        width: min(45vw, 360px);
+        height: min(45vw, 360px);
+        background: rgba(99, 102, 241, 0.28);
+        bottom: -15%;
+        right: -10%;
+        animation: drift-b 22s var(--ease-out) infinite alternate;
+      }
+
+      .grid {
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+        background-size: 24px 24px;
+        mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black 20%, transparent 75%);
+        opacity: 0.5;
+      }
+
+      .card {
+        position: relative;
+        z-index: 1;
+        width: min(100%, 420px);
+        padding: 2.25rem 2rem 2rem;
+        border-radius: 20px;
+        background: var(--surface);
+        border: 1px solid var(--surface-border);
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        text-align: center;
+        animation: card-in var(--dur-enter) var(--ease-out) both;
+      }
+
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: -1px;
+        border-radius: 21px;
+        padding: 1px;
+        background: linear-gradient(
+          135deg,
+          rgba(255, 255, 255, 0.35),
+          transparent 40%,
+          var(--accent-glow)
+        );
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+        -webkit-mask-composite: xor;
+        pointer-events: none;
+        opacity: 0.85;
+      }
+
+      .status-wrap {
+        position: relative;
+        width: 88px;
+        height: 88px;
+        margin: 0 auto 1.5rem;
+        animation: icon-in 0.65s var(--ease-spring) 0.12s both;
+      }
+
+      .pulse-ring {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        border: 2px solid var(--ring);
+        animation: pulse-ring 2.4s var(--ease-out) infinite;
+      }
+
+      .pulse-ring:nth-child(2) {
+        animation-delay: 0.8s;
+      }
+
+      .icon-circle {
+        position: absolute;
+        inset: 8px;
+        border-radius: 50%;
+        background: linear-gradient(145deg, var(--accent), var(--success));
+        display: grid;
+        place-items: center;
+        box-shadow: 0 12px 28px var(--accent-glow);
+      }
+
+      .check {
+        width: 36px;
+        height: 36px;
+        stroke: #fff;
+        stroke-width: 2.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+
+      .check path {
+        stroke-dasharray: 48;
+        stroke-dashoffset: 48;
+        animation: draw-check 0.7s var(--ease-out) 0.45s forwards;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.35rem 0.75rem;
+        margin-bottom: 1rem;
+        border-radius: 999px;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        color: var(--success);
+        background: color-mix(in srgb, var(--success) 14%, transparent);
+        border: 1px solid color-mix(in srgb, var(--success) 28%, transparent);
+        animation: fade-up 0.5s var(--ease-out) 0.28s both;
+      }
+
+      .badge-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--success);
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 50%, transparent);
+        animation: live-dot 2s var(--ease-out) infinite;
+      }
+
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.75rem;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+        animation: fade-up 0.5s var(--ease-out) 0.36s both;
+      }
+
+      .lead {
+        margin: 0;
+        color: var(--text-muted);
+        font-size: 1.0625rem;
+        animation: fade-up 0.5s var(--ease-out) 0.44s both;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @keyframes card-in {
+        from {
+          opacity: 0;
+          transform: translateY(16px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      @keyframes icon-in {
+        from {
+          opacity: 0;
+          transform: scale(0.6);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      @keyframes fade-up {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes draw-check {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+
+      @keyframes pulse-ring {
+        0% {
+          transform: scale(0.92);
+          opacity: 0.65;
+        }
+        70% {
+          transform: scale(1.18);
+          opacity: 0;
+        }
+        100% {
+          transform: scale(1.18);
+          opacity: 0;
+        }
+      }
+
+      @keyframes live-dot {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 color-mix(in srgb, var(--success) 45%, transparent);
+        }
+        50% {
+          box-shadow: 0 0 0 6px transparent;
+        }
+      }
+
+      @keyframes drift-a {
+        to {
+          transform: translate(8%, 10%) scale(1.08);
+        }
+      }
+
+      @keyframes drift-b {
+        to {
+          transform: translate(-6%, -8%) scale(1.05);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+
+        .check path {
+          stroke-dashoffset: 0;
+        }
+      }
     </style>
   </head>
   <body>
-    <h1>Proxy is healthy</h1>
-    <p>WithRun localhost nginx on <span class="mono">127.0.0.1:{{LISTEN_PORT}}</span>.</p>
-    <p>Headers (team convention):</p>
-    <ul>
-      <li><span class="mono">X-Nas-Host</span> — full upstream URL with scheme (e.g. <span class="mono">http://14.99.243.70:5000</span> or <span class="mono">https://beta-libera.elastic.run</span>)</li>
-      <li><span class="mono">X-Nas-Host-Header</span> — <span class="mono">Host</span> sent to upstream (e.g. <span class="mono">14.99.243.70:5000</span> or app hostname)</li>
-    </ul>
-    <p>If <span class="mono">X-Nas-Host</span> is omitted, default app: <span class="mono">{{DEFAULT_APP_UPSTREAM}}</span></p>
-    <p><span class="mono">Generated {{GENERATED_AT}}</span></p>
+    <div class="backdrop" aria-hidden="true">
+      <div class="orb orb-a"></div>
+      <div class="orb orb-b"></div>
+      <div class="grid"></div>
+    </div>
+
+    <main class="card" role="status" aria-live="polite">
+      <div class="status-wrap" aria-hidden="true">
+        <span class="pulse-ring"></span>
+        <span class="pulse-ring"></span>
+        <div class="icon-circle">
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+      </div>
+
+      <p class="badge">
+        <span class="badge-dot"></span>
+        Operational
+      </p>
+
+      <h1>Service is ready</h1>
+      <p class="lead">Service is running.</p>
+      <span class="sr-only">Service is ready. Health check passed.</span>
+    </main>
+    <!-- withrun-health-check-ok -->
   </body>
 </html>

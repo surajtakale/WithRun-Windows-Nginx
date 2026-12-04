@@ -1,14 +1,13 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Localhost nginx: route via NAS-Proxy-Pass header or default HTTPS app upstream.
+  Localhost nginx reverse proxy for WithRun edge clients.
 .NOTES
-  Double-click Install.bat (admin elevation).
+  Double-click Install.bat (admin elevation). App URL: config\install-settings.ps1
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    # Used when NAS-Proxy-Pass header is absent (optional override at install time).
-    [string] $DefaultAppUpstream = 'https://beta-libera.elastic.run',
+    [string] $DefaultAppUpstream,
 
     [int] $ListenPort = 9091,
 
@@ -353,18 +352,37 @@ $startScript
     }
 }
 
+function Resolve-InstallDefaultAppUpstream {
+    $settingsFile = Join-Path $ScriptDir 'config\install-settings.ps1'
+    if (Test-Path -LiteralPath $settingsFile) {
+        . $settingsFile
+        if ($WithrunDefaultAppUpstream) {
+            Write-LogLine 'INFO' 'Loaded default app upstream from config\install-settings.ps1'
+            return [string]$WithrunDefaultAppUpstream
+        }
+    }
+    if ($DefaultAppUpstream) {
+        Write-LogLine 'INFO' 'Using default app upstream from install command line'
+        return $DefaultAppUpstream
+    }
+    Stop-InstallerWithError -UserMessage 'Default app upstream is not configured.' -TechnicalDetail @"
+Copy config\install-settings.ps1.example to config\install-settings.ps1
+and set `$WithrunDefaultAppUpstream, then run Install.bat again.
+
+Or run: withrun-edge-nginx-setup.ps1 -DefaultAppUpstream https://your-app.example
+"@
+}
+
 function Invoke-WithrunEdgeSetup {
     if ($ListenPort -lt 1 -or $ListenPort -gt 65535) {
         Stop-InstallerWithError -UserMessage 'Invalid listen port.' -TechnicalDetail "ListenPort must be 1-65535 (got $ListenPort)."
     }
 
-    $defaultApp = Normalize-AppUpstreamBase -Url $DefaultAppUpstream
+    $defaultApp = Normalize-AppUpstreamBase -Url (Resolve-InstallDefaultAppUpstream)
     $defaultAppHost = Get-AppProxyHostFromUpstream -AppUpstream $defaultApp
 
     Write-LogLine 'INFO' 'WithRun localhost nginx proxy'
     Write-LogLine 'INFO' "Listen: 127.0.0.1:$ListenPort  (and [::1])"
-    Write-LogLine 'INFO' 'Headers X-Nas-Host (+ optional X-Nas-Host-Header) -> proxy; else default app upstream'
-    Write-LogLine 'INFO' "No header -> default upstream: $defaultApp"
 
     $onLog = ${function:Write-InstallerAutomationLog}
     if (-not $SkipInstall -and -not $WhatIfPreference) {
@@ -410,10 +428,9 @@ Re-run Install.bat.
     $htmlOut = Join-Path $nginxRoot 'html\check_nginx_health.html'
 
     $templateVars = @{
-        LISTEN_PORT             = $ListenPort
-        DEFAULT_APP_UPSTREAM    = $defaultApp
-        DEFAULT_APP_PROXY_HOST  = $defaultAppHost
-        GENERATED_AT            = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
+        LISTEN_PORT            = $ListenPort
+        DEFAULT_APP_UPSTREAM   = $defaultApp
+        DEFAULT_APP_PROXY_HOST = $defaultAppHost
     }
 
     $confTemplate = Join-Path $ScriptDir 'templates\withrun-edge-server.conf.template'
@@ -456,8 +473,7 @@ Copy the full edge-nginx folder from the repo (do not run setup.ps1 from an inco
     Write-Utf8NoBomFile -Path $confOut -Content $confBody
     Write-LogLine 'STEP' "Wrote $confOut"
 
-    $htmlBody = Expand-TemplateFile -Path $htmlTemplate -Vars $templateVars
-    Write-Utf8NoBomFile -Path $htmlOut -Content $htmlBody
+    Copy-Item -LiteralPath $htmlTemplate -Destination $htmlOut -Force
     Write-LogLine 'STEP' "Wrote $htmlOut"
 
     Write-LogLine 'STEP' 'Testing nginx configuration (nginx -t)'
@@ -490,8 +506,19 @@ Double-click Install.bat to try again, or contact IT.
 
     Write-LogLine 'INFO' 'Setup completed successfully.'
     Write-Host "`nDone." -ForegroundColor Green
-    Write-Host "  Health:  http://127.0.0.1:$ListenPort/check_nginx_health"
+    $healthUrl = "http://127.0.0.1:$ListenPort/check_nginx_health"
+    Write-Host "  Health:  $healthUrl"
     Write-Host "  Log:     $script:LogPath"
+
+    if (-not $WhatIfPreference) {
+        try {
+            Start-Process -FilePath $healthUrl | Out-Null
+            Write-LogLine 'INFO' "Opened health check in default browser: $healthUrl"
+        }
+        catch {
+            Write-LogLine 'WARN' "Could not open default browser: $($_.Exception.Message)"
+        }
+    }
 
     $startupNote = if ($SkipStartupTask) {
         'Startup task: not registered (installer was run with -SkipStartupTask).'
@@ -502,8 +529,10 @@ Double-click Install.bat to try again, or contact IT.
     $okText = @"
 Setup completed successfully.
 
+Your default browser should open the health check page (Service is ready).
+
 Health check:
-http://127.0.0.1:$ListenPort/check_nginx_health
+$healthUrl
 
 $startupNote
 

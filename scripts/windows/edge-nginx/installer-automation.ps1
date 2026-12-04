@@ -450,7 +450,7 @@ function Test-WithrunNginxHealthEndpoint {
         if ($response.StatusCode -ne 200) { return $false }
         $body = [string]$response.Content
         if ($body -match 'Internet Information Services') { return $false }
-        return ($body -match 'WithRun edge nginx' -and $body -match 'Proxy is healthy')
+        return ($body -match 'withrun-health-check-ok' -or $body -match 'Service is running')
     } catch {
         return $false
     }
