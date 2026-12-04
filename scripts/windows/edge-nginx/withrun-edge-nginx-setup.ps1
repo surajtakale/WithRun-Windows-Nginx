@@ -1,20 +1,16 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-  Install/configure nginx for WithRun same-origin NAS (/webapi/) + WMS app.
+  Localhost nginx: route via NAS-Proxy-Pass header or default HTTPS app upstream.
 .NOTES
-  Normally started by double-clicking Install-*.bat (admin elevation).
+  Double-click Install.bat (admin elevation).
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    [ValidateSet('Production', 'Testing')]
-    [string] $Environment = 'Production',
+    # Used when NAS-Proxy-Pass header is absent (optional override at install time).
+    [string] $DefaultAppUpstream = 'https://beta-libera.elastic.run',
 
-    [string] $NasHost,
-    [string] $AppUpstream,
-    [string] $ServerName,
-
-    [int] $ListenPort = 80,
+    [int] $ListenPort = 9091,
 
     [switch] $SkipInstall,
 
@@ -137,7 +133,7 @@ This installer must run as Administrator.
 
 What to do:
   1. Close this window.
-  2. Double-click Install-Production.bat or Install-Testing.bat (not the .ps1 file).
+  2. Double-click Install.bat (not the .ps1 file).
   3. When Windows asks, click Yes on the administrator (UAC) prompt.
 
 If you already clicked Yes and still see this message, contact IT  -  your account may not have admin rights on this PC.
@@ -203,23 +199,6 @@ function Ensure-IncludeWithrunConf([string] $NginxConf, [string] $IncludeName) {
     Write-LogLine 'STEP' "Added include $IncludeName to nginx.conf (backup: $backup)"
 }
 
-function Ensure-ServerNamesHashInNginxConf([string] $NginxConf) {
-    if (-not (Test-Path -LiteralPath $NginxConf)) {
-        throw "nginx.conf not found at: $NginxConf"
-    }
-    $content = Get-Content -LiteralPath $NginxConf -Raw
-    if ($content -match 'server_names_hash_bucket_size') { return }
-    if ($content -notmatch 'http\s*\{') {
-        throw "nginx.conf has no http { } block: $NginxConf"
-    }
-    $line = "    server_names_hash_bucket_size 128;"
-    $content = $content -replace '(http\s*\{)', "`$1`r`n$line"
-    $backup = "$NginxConf.bak-servernames-$(Get-Date -Format yyyyMMddHHmmss)"
-    Copy-Item -LiteralPath $NginxConf -Destination $backup
-    Write-Utf8NoBomFile -Path $NginxConf -Content $content
-    Write-LogLine 'STEP' "Added server_names_hash_bucket_size to nginx.conf (backup: $backup)"
-}
-
 function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
     if (-not (Test-Path -LiteralPath $NginxConf)) {
         throw "nginx.conf not found at: $NginxConf"
@@ -246,26 +225,30 @@ function Ensure-WebsocketMapInNginxConf([string] $NginxConf) {
     Write-LogLine 'STEP' "Added websocket map to nginx.conf (backup: $backup)"
 }
 
-function Get-AppProxySslBlock {
-    param([string] $AppUpstream, [string] $ServerName)
-    if ($AppUpstream -notmatch '^https://') {
-        return ''
-    }
-    return @"
-
-        proxy_ssl_server_name on;
-        proxy_ssl_name $ServerName;
-"@
+function Get-AppProxyHostFromUpstream {
+    param(
+        [string] $AppUpstream,
+        [string] $Fallback = 'localhost'
+    )
+    try {
+        $uri = [Uri]$AppUpstream
+        if ($uri.Host) {
+            if ($uri.Port -gt 0 -and $uri.Port -notin 80, 443) {
+                return '{0}:{1}' -f $uri.Host, $uri.Port
+            }
+            return $uri.Host
+        }
+    } catch { }
+    return $Fallback
 }
 
-function Normalize-NasHostValue {
-    param([string] $NasHost)
-    if (-not $NasHost) { return $NasHost }
-    $value = $NasHost.Trim().TrimEnd('/')
-    if ($value -match '^(?i)https?://(.+)$') {
-        $value = $Matches[1]
+function Normalize-AppUpstreamBase {
+    param([string] $Url)
+    $value = $Url.Trim().TrimEnd('/')
+    if ($value -notmatch '^https?://') {
+        Stop-InstallerWithError -UserMessage 'Invalid default app upstream.' -TechnicalDetail "Must start with http:// or https:// (got: $Url)"
     }
-    return $value.TrimEnd('/')
+    return $value
 }
 
 function Expand-TemplateFile {
@@ -297,9 +280,9 @@ function Set-WithrunNginxEdgeState {
     $state = @{
         NginxExe    = $NginxExe
         NginxRoot   = $NginxRoot
-        ListenPort  = $ListenPort
-        Environment = $Environment
-        UpdatedAt   = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        ListenPort          = $ListenPort
+        DefaultAppUpstream  = $DefaultAppUpstream
+        UpdatedAt           = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     ($state | ConvertTo-Json) | Set-Content -Path $statePath -Encoding UTF8
     Write-LogLine 'STEP' "Wrote $statePath"
@@ -324,11 +307,11 @@ function Ensure-WithrunNginxStartupTask {
     }
 
     $state = @{
-        NginxExe    = $NginxExe
-        NginxRoot   = $NginxRoot
-        ListenPort  = $ListenPort
-        Environment = $Environment
-        UpdatedAt   = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        NginxExe        = $NginxExe
+        NginxRoot       = $NginxRoot
+        ListenPort         = $ListenPort
+        DefaultAppUpstream = $DefaultAppUpstream
+        UpdatedAt          = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     Set-WithrunNginxEdgeState -NginxExe $NginxExe -NginxRoot $NginxRoot -ListenPort $ListenPort
     $bootDir = Publish-WithrunEdgeNginxBootAssets -SourceScriptDir $ScriptDir -State $state
@@ -371,33 +354,17 @@ $startScript
 }
 
 function Invoke-WithrunEdgeSetup {
-    . (Join-Path $ScriptDir 'config\environments.ps1')
-    $envCfg = Get-WithrunEdgeEnvironment -Name $Environment
-
-    if ($ServerName) { $envCfg.ServerName = $ServerName }
-    if ($NasHost) { $envCfg.NasHost = $NasHost }
-    if ($AppUpstream) { $envCfg.AppUpstream = $AppUpstream }
-
-    $envCfg.NasHost = Normalize-NasHostValue -NasHost $envCfg.NasHost
-
-    if ($envCfg.NasHost -match '^REPLACE_') {
-        Stop-InstallerWithError -UserMessage 'NAS host is not configured.' -TechnicalDetail @"
-Set NAS host:port in config\environments.ps1
-or pass -NasHost 14.99.243.70:5000
-
-Current value: $($envCfg.NasHost)
-"@
-    }
-
-    $nasUrl = "http://$($envCfg.NasHost)"
-    $nasHeader = $envCfg.NasHost
-
     if ($ListenPort -lt 1 -or $ListenPort -gt 65535) {
         Stop-InstallerWithError -UserMessage 'Invalid listen port.' -TechnicalDetail "ListenPort must be 1-65535 (got $ListenPort)."
     }
 
-    Write-LogLine 'INFO' "WithRun edge nginx setup  -  $($envCfg.DisplayName)"
-    Write-LogLine 'INFO' "Listen port: $ListenPort  server_name: $($envCfg.ServerName)"
+    $defaultApp = Normalize-AppUpstreamBase -Url $DefaultAppUpstream
+    $defaultAppHost = Get-AppProxyHostFromUpstream -AppUpstream $defaultApp
+
+    Write-LogLine 'INFO' 'WithRun localhost nginx proxy'
+    Write-LogLine 'INFO' "Listen: 127.0.0.1:$ListenPort  (and [::1])"
+    Write-LogLine 'INFO' 'Headers X-Nas-Host (+ optional X-Nas-Host-Header) -> proxy; else default app upstream'
+    Write-LogLine 'INFO' "No header -> default upstream: $defaultApp"
 
     $onLog = ${function:Write-InstallerAutomationLog}
     if (-not $SkipInstall -and -not $WhatIfPreference) {
@@ -408,7 +375,7 @@ Current value: $($envCfg.NasHost)
             Stop-InstallerWithError -UserMessage 'Could not install nginx automatically.' -TechnicalDetail @"
 The installer tried winget, Chocolatey, WinGet package folders, and downloading to C:\nginx.
 
-Double-click Install-Testing.bat or Install-Production.bat again.
+Double-click Install.bat again.
 If it still fails, check the log path shown above and contact IT.
 "@
         }
@@ -425,7 +392,7 @@ If it still fails, check the log path shown above and contact IT.
 Unexpected nginx.exe path: $nginxExe
 Expected: $canonicalExe
 
-Re-run Install-Testing.bat or Install-Production.bat.
+Re-run Install.bat.
 "@
     }
 
@@ -434,7 +401,7 @@ Re-run Install-Testing.bat or Install-Production.bat.
         Stop-InstallerWithError -UserMessage 'nginx installation is incomplete.' -TechnicalDetail @"
 Expected a full nginx tree under C:\nginx (nginx.exe, conf\nginx.conf, html\).
 
-Re-run Install-Testing.bat or Install-Production.bat.
+Re-run Install.bat.
 "@
     }
     $confDir = Join-Path $nginxRoot 'conf'
@@ -442,18 +409,11 @@ Re-run Install-Testing.bat or Install-Production.bat.
     $includeName = 'withrun-edge.conf'
     $htmlOut = Join-Path $nginxRoot 'html\check_nginx_health.html'
 
-    $appSslBlock = Get-AppProxySslBlock -AppUpstream $envCfg.AppUpstream -ServerName $envCfg.ServerName
-
     $templateVars = @{
-        ENVIRONMENT_NAME   = $Environment
-        LISTEN_PORT        = $ListenPort
-        SERVER_NAME        = $envCfg.ServerName
-        NAS_UPSTREAM       = $nasUrl
-        NAS_HOST_HEADER    = $nasHeader
-        APP_UPSTREAM       = $envCfg.AppUpstream
-        APP_PROXY_SSL_BLOCK = $appSslBlock
-        NAS_HOST           = $envCfg.NasHost
-        GENERATED_AT       = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
+        LISTEN_PORT             = $ListenPort
+        DEFAULT_APP_UPSTREAM    = $defaultApp
+        DEFAULT_APP_PROXY_HOST  = $defaultAppHost
+        GENERATED_AT            = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss') + ' UTC'
     }
 
     $confTemplate = Join-Path $ScriptDir 'templates\withrun-edge-server.conf.template'
@@ -489,7 +449,6 @@ Copy the full edge-nginx folder from the repo (do not run setup.ps1 from an inco
     }
 
     $mainConf = Join-Path $confDir 'nginx.conf'
-    Ensure-ServerNamesHashInNginxConf $mainConf
     Ensure-WebsocketMapInNginxConf $mainConf
     Ensure-IncludeWithrunConf $mainConf $includeName
 
@@ -519,7 +478,7 @@ http://127.0.0.1:$ListenPort/check_nginx_health
 The installer stopped IIS (W3SVC) when possible so nginx can use port $ListenPort.
 If you still see an IIS page, another program may be using that port — see the log above.
 
-Double-click Install-Testing.bat or Install-Production.bat to try again, or contact IT.
+Double-click Install.bat to try again, or contact IT.
 "@
     }
 
@@ -557,7 +516,7 @@ $script:LogPath
 $exitCode = 0
 try {
     Initialize-InstallerLog
-    Write-LogLine 'INFO' "Started as user: $([Environment]::UserName)  Environment: $Environment"
+    Write-LogLine 'INFO' "Started as user: $([Environment]::UserName)"
     . (Join-Path $ScriptDir 'platform-requirements.ps1')
     Assert-SupportedPlatform
     Assert-Administrator

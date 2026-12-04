@@ -1,59 +1,43 @@
-WithRun edge nginx (Windows) — double-click install
-==================================================
+WithRun edge nginx (Windows) — localhost proxy
+================================================
 
-SUPPORTED PLATFORMS
--------------------
-The installer checks your PC before setup:
-  - Windows 10 or later (build 10240+), or Windows 11
-  - Windows Server 2016 or later (build 14393+)
-  - PowerShell 5.1+ (included on supported releases)
+FOR OPERATORS
+-------------
+1. Double-click Install.bat
+2. Click Yes on the UAC prompt
+3. Open http://127.0.0.1:9091/check_nginx_health
 
-Not supported: Windows 7, 8, 8.1, Server 2012 R2.
+HOW ROUTING WORKS (team convention)
+-----------------------------------
+nginx listens on 127.0.0.1:9091 and [::1]:9091 (loopback only).
 
-On Windows 10 builds before 1809, nginx may need to be installed manually
-(winget is often missing).
+The app on the PC calls http://127.0.0.1:9091/...
 
-FOR OPERATORS (no terminal commands required)
----------------------------------------------
-1. Edit config\environments.ps1 — set NAS host:port (replace REPLACE_*). App URLs default to beta / palmonas.
-2. Double-click ONE of:
-   - Install-Production.bat  → palmonas-wms.elastic.run presets
-   - Install-Testing.bat   → beta-withrun.elastic.run presets
-3. Click Yes on the Windows admin (UAC) prompt. If you click No, an error dialog explains that admin is required.
-4. Wait for "Done." — press Enter to close the window.
-5. Open in browser: http://127.0.0.1/check_nginx_health
+| Headers | Behaviour |
+|---------|-----------|
+| X-Nas-Host: full URL with scheme | proxy_pass to that URL (URI path preserved) |
+| X-Nas-Host-Header | Host header sent to upstream |
+| (no X-Nas-Host) | Default https://beta-libera.elastic.run (+ same path) |
 
-ERRORS AND LOGS
----------------
-- If not running as Administrator, a message box explains to use Install-*.bat and accept UAC.
-- Every run writes:
-    logs\withrun-edge-nginx-YYYYMMDD-HHmmss.log  (this folder)
-    %TEMP%\withrun-edge-nginx\latest.log          (always — use if logs\ is empty)
-- On failure, the console stays open until you press Enter; Install-*.bat also prints the
-  last lines of the fallback log and pauses.
+Examples:
 
-WHAT IT DOES
-------------
-- Installs nginx automatically (winget, Chocolatey, or download to C:\nginx) if missing
-- Stops IIS (W3SVC) on port 80 when needed so nginx can bind (sets IIS startup to Manual)
-- Writes nginx conf: /webapi/ → NAS, / → app upstream
-- Adds /check_nginx_health HTML page
-- Runs nginx -t, reload, and verifies the health page (not an IIS default site)
-- Copies boot scripts to C:\ProgramData\WithRun-EdgeNginx (so SYSTEM can run them after reboot;
-  not from Downloads). Registers scheduled task "WithRunEdgeNginx"; boot log:
-  C:\ProgramData\WithRun-EdgeNginx\logs\nginx-startup.log
+  App traffic:
+    X-Nas-Host: https://beta-libera.elastic.run
+    X-Nas-Host-Header: beta-libera.elastic.run
 
-Public sites (beta-withrun.elastic.run / palmonas-wms.elastic.run) usually use the same routing on your Linux TLS edge; this Windows package is for local/jump-box nginx with the same rules.
+  NAS traffic:
+    X-Nas-Host: http://14.99.243.70:5000
+    X-Nas-Host-Header: 14.99.243.70:5000
 
-FILES
------
-Install-Production.bat / Install-Testing.bat  — start here (double-click)
-withrun-edge-nginx-setup.ps1                  — main logic (called by .bat)
-platform-requirements.ps1                     — OS / PowerShell preflight
-installer-logging.ps1                         — local + TEMP logging
-installer-automation.ps1                      — nginx install discovery, IIS/port 80, health check
-start-withrun-nginx.ps1                       — boot helper (scheduled task)
-config\nginx-edge.state.json                  — written by installer (nginx paths)
-config\environments.ps1                       — NAS + app URLs per environment
-templates\withrun-edge-server.conf.template   — nginx server block
-static\check_nginx_health.html              — health page template
+HTTPS upstream uses proxy_ssl_verify off.
+
+Change port or default app (advanced):
+
+  withrun-edge-nginx-setup.ps1 -ListenPort 9091 -DefaultAppUpstream https://palmonas-wms.elastic.run
+
+LOGS
+----
+  logs\withrun-edge-nginx-*.log
+  %TEMP%\withrun-edge-nginx\latest.log
+
+Install-Testing.bat / Install-Production.bat call Install.bat (legacy names).

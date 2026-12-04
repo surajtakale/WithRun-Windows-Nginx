@@ -64,7 +64,7 @@ if (Test-WithrunNginxHealthEndpointWithRetry -Port $port -Attempts 3 -DelaySecon
     exit 0
 }
 
-Write-StartupLog 'Health check failed - freeing port 80 / IIS if needed and starting nginx.'
+Write-StartupLog 'Health check failed - freeing ports / IIS if needed and starting nginx.'
 $ok = Restart-WithrunNginxForSetup -NginxExe $nginxExe -NginxRoot $nginxRoot -Port $port -OnLog $onLog
 
 if ($ok) {

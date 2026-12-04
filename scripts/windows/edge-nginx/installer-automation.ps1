@@ -524,7 +524,7 @@ function Stop-IisBindingToPort {
         [scriptblock] $OnLog
     )
 
-    if ($Port -ne 80) { return }
+    if ($Port -notin 80, 443) { return }
 
     $w3 = Get-Service -Name 'W3SVC' -ErrorAction SilentlyContinue
     if ($w3) {
@@ -538,7 +538,7 @@ function Stop-IisBindingToPort {
             $needsReset = ($pids -contains 4)
         }
         if ($needsReset) {
-            Invoke-InstallerAutomationLog 'STEP' 'Running iisreset /stop to release port 80' $OnLog
+            Invoke-InstallerAutomationLog 'STEP' "Running iisreset /stop to release port $Port" $OnLog
             & iisreset.exe /stop 2>&1 | ForEach-Object { Invoke-InstallerAutomationLog 'INFO' $_.ToString() $OnLog }
             Start-Sleep -Seconds 2
         }
@@ -616,10 +616,14 @@ function Restart-WithrunNginxForSetup {
         [Parameter(Mandatory)]
         [string] $NginxRoot,
         [int] $Port,
+        [int[]] $AdditionalListenPorts = @(),
         [scriptblock] $OnLog
     )
 
-    Ensure-HttpListenPortForNginx -Port $Port -OnLog $OnLog
+    $ports = @($Port) + $AdditionalListenPorts | Where-Object { $_ -gt 0 } | Select-Object -Unique
+    foreach ($listenPort in $ports) {
+        Ensure-HttpListenPortForNginx -Port $listenPort -OnLog $OnLog
+    }
 
     $reload = Invoke-WithrunNginxCommand -NginxExe $NginxExe -NginxRoot $NginxRoot -ArgumentList @('-s', 'reload')
     foreach ($line in $reload.Lines) {
@@ -633,6 +637,132 @@ function Restart-WithrunNginxForSetup {
     Invoke-InstallerAutomationLog 'STEP' 'Reload did not produce healthy endpoint; starting nginx fresh' $OnLog
     Start-WithrunNginxProcess -NginxExe $NginxExe -NginxRoot $NginxRoot -OnLog $OnLog
     return (Test-WithrunNginxHealthEndpointWithRetry -Port $Port -Attempts 5 -DelaySeconds 2)
+}
+
+function ConvertTo-NginxConfigPath {
+    param([Parameter(Mandatory)][string] $Path)
+    return ($Path -replace '\\', '/')
+}
+
+function Find-OpenSslExecutable {
+    $candidates = @(
+        'openssl'
+        (Join-Path ${env:ProgramFiles} 'Git\usr\bin\openssl.exe')
+        (Join-Path ${env:ProgramFiles(x86)} 'Git\usr\bin\openssl.exe')
+        (Join-Path ${env:ProgramFiles} 'OpenSSL-Win64\bin\openssl.exe')
+        (Join-Path ${env:ProgramFiles} 'OpenSSL-Win32\bin\openssl.exe')
+    )
+    foreach ($candidate in $candidates) {
+        if (-not $candidate) { continue }
+        $cmd = Get-Command $candidate -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Source) { return $cmd.Source }
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    return $null
+}
+
+function Ensure-OpenSslAvailable {
+    param([scriptblock] $OnLog)
+
+    $openssl = Find-OpenSslExecutable
+    if ($openssl) { return $openssl }
+
+    $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
+    if ($winget) {
+        Invoke-InstallerAutomationLog 'STEP' 'Installing OpenSSL (ShiningLight) for TLS certificate generation' $OnLog
+        & winget.exe install -e --id ShiningLight.OpenSSL.Light --accept-package-agreements --accept-source-agreements 2>&1 |
+            ForEach-Object { Invoke-InstallerAutomationLog 'INFO' $_.ToString() $OnLog }
+        Sync-InstallerProcessPath
+        $openssl = Find-OpenSslExecutable
+        if ($openssl) { return $openssl }
+    }
+
+    return $null
+}
+
+function Ensure-NginxSslCertificateFiles {
+    param(
+        [Parameter(Mandatory)]
+        [string] $NginxRoot,
+        [Parameter(Mandatory)]
+        [string[]] $DnsNames,
+        [scriptblock] $OnLog
+    )
+
+    $sslDir = Join-Path $NginxRoot 'conf\ssl'
+    if (-not (Test-Path -LiteralPath $sslDir)) {
+        New-Item -ItemType Directory -Path $sslDir -Force | Out-Null
+    }
+
+    $crt = Join-Path $sslDir 'withrun-edge.crt'
+    $key = Join-Path $sslDir 'withrun-edge.key'
+
+    if ((Test-Path -LiteralPath $crt) -and (Test-Path -LiteralPath $key)) {
+        Invoke-InstallerAutomationLog 'INFO' "Using existing TLS certificate: $crt" $OnLog
+        return [PSCustomObject]@{
+            CertificatePath = $crt
+            KeyPath         = $key
+        }
+    }
+
+    $openssl = Ensure-OpenSslAvailable -OnLog $OnLog
+    if (-not $openssl) {
+        Invoke-InstallerAutomationLog 'WARN' 'OpenSSL not available; cannot generate TLS certificate for port 443' $OnLog
+        return $null
+    }
+
+    $primary = $DnsNames | Where-Object { $_ } | Select-Object -First 1
+    $sanParts = @()
+    foreach ($dns in ($DnsNames | Where-Object { $_ } | Select-Object -Unique)) {
+        if ($dns -match '^\d+\.\d+\.\d+\.\d+$') {
+            $sanParts += "IP:$dns"
+        } else {
+            $sanParts += "DNS:$dns"
+        }
+    }
+    $san = $sanParts -join ','
+
+    Invoke-InstallerAutomationLog 'STEP' "Generating self-signed TLS certificate (CN=$primary)" $OnLog
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & $openssl req -x509 -nodes -days 825 -newkey rsa:2048 `
+        -keyout $key -out $crt `
+        -subj "/CN=$primary" `
+        -addext "subjectAltName=$san" 2>&1 |
+        ForEach-Object { Invoke-InstallerAutomationLog 'INFO' $_.ToString() $OnLog }
+    $ErrorActionPreference = $prevEap
+
+    if ((Test-Path -LiteralPath $crt) -and (Test-Path -LiteralPath $key)) {
+        return [PSCustomObject]@{
+            CertificatePath = $crt
+            KeyPath         = $key
+        }
+    }
+
+    return $null
+}
+
+function Get-NginxSslListenDirectiveBlock {
+    param(
+        [Parameter(Mandatory)]
+        [int] $SslListenPort,
+        [Parameter(Mandatory)]
+        [string] $CertificatePath,
+        [Parameter(Mandatory)]
+        [string] $KeyPath
+    )
+
+    $cert = ConvertTo-NginxConfigPath -Path $CertificatePath
+    $keyPath = ConvertTo-NginxConfigPath -Path $KeyPath
+
+    return @"
+    listen       $SslListenPort ssl;
+    listen       [::]:$SslListenPort ssl;
+    ssl_certificate      $cert;
+    ssl_certificate_key  $keyPath;
+    ssl_protocols        TLSv1.2 TLSv1.3;
+    ssl_session_cache    shared:WithRunSSL:10m;
+"@
 }
 
 function Publish-WithrunEdgeNginxBootAssets {
