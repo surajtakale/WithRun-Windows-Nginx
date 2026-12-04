@@ -1,0 +1,45 @@
+scripts/windows/edge-nginx/start-withrun-nginx.ps1
+  s_6f3db6b8bcba37::t_531bb82cbafca1 4,10,15,20,31-32,37,48-51,53,62-63,67-68,70,75
+  s_6f3db6b8bcba37::t_47a74c1c2461ab 44,46-47,58
+  s_6f3db6b8bcba37::t_cc1858256f7b44 59
+scripts/windows/edge-nginx/withrun-edge-nginx-setup.ps1
+  s_6f3db6b8bcba37::t_5f5d78f5043901 160,171,183
+  s_6f3db6b8bcba37::t_b6bfb861218d8e 444-457
+  s_6f3db6b8bcba37::t_55a0de4ddbea5e 550
+  s_6f3db6b8bcba37::t_69d5e0cb892ae2 309-315,317-319
+  s_6f3db6b8bcba37::t_6ada6f9c39f6a1 378-381
+  s_6f3db6b8bcba37::t_ba5a59ee5b8db0 161-162,168-170,174-175,186
+  s_6f3db6b8bcba37::t_5ca0717786badd 405-414,416,418,420
+  s_6f3db6b8bcba37::t_51d0ca033c1abb 385,387-389,391-396,399,417,419,421-422
+  s_6f3db6b8bcba37::t_783435851d9685 256
+  s_6f3db6b8bcba37::t_ee02a2ca92222f 487-488,490
+  s_6f3db6b8bcba37::t_4080c4a7ef3443 190-193,196-203,207-210,222-223,225-229
+  s_6f3db6b8bcba37::t_8eccd1bf90735d 489,493-494
+scripts/windows/edge-nginx/README.txt
+  s_6f3db6b8bcba37::t_1b18ad08243d33 42-44
+scripts/windows/edge-nginx/installer-automation.ps1
+  s_6f3db6b8bcba37::t_c2f84f1cb08918 400-401
+  s_6f3db6b8bcba37::t_e4fb077573d212 24-27,36-41,60-81,86-95,107-108,119,121-127,129-133,135,154-160,162-165,167-168,170,177-179,183-194,196-214,228-240,243-254,256-258,261,278-288,296-298,313-315
+  s_6f3db6b8bcba37::t_7cb6b0ccca8ed6 301,303-306,312
+  s_6f3db6b8bcba37::t_82dd5d836dbac1 3,28-35,42-59,82,85,120,136,138-142,144-146,148-153,169,171-175,181-182,195,215,219-227,241-242,262-277,289-295,299-300,302,307-311,316,319-331,341,368,370,372-373,381,390,424-433,437-440,452-453,459-476,513,521,527,534,541-546,550,555-572,578-580,610-665
+  s_6f3db6b8bcba37::t_f038ae93eea406 535-540
+  s_6f3db6b8bcba37::t_865c3fb1dd7427 176
+  s_6f3db6b8bcba37::t_7fe91cf300c065 180
+  s_6f3db6b8bcba37::t_b6e8bf22ab904a 317-318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a42a556ad8acbeffdd32e37a33752874c5edab6",
+  "prompts": {},
+  "sessions": {
+    "s_6f3db6b8bcba37": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7d29eb4-f01a-4a1c-a4f4-e037902e28cc",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
