@@ -1,0 +1,41 @@
+scripts/windows/edge-nginx/installer/legacy/Install-Testing.bat
+  s_6f3db6b8bcba37::t_358d43da425fda 2-3
+scripts/windows/edge-nginx/installer/README.txt
+  s_6f3db6b8bcba37::t_383c980b131293 1
+scripts/windows/edge-nginx/installer/withrun-edge-nginx-setup.ps1
+  s_6f3db6b8bcba37::t_69d6fb28a8ad82 22-27
+  s_6f3db6b8bcba37::t_60fc379ddcc37d 302
+  s_6f3db6b8bcba37::t_b77cb319757146 317
+  s_6f3db6b8bcba37::t_f4a1ddb6f879a1 442-443
+  s_6f3db6b8bcba37::t_916f62d34a408f 449
+  s_6f3db6b8bcba37::t_a52ea991117264 357
+  s_6f3db6b8bcba37::t_663e372de0c8a2 274
+  s_6f3db6b8bcba37::t_34737d2ad874f4 555
+scripts/windows/edge-nginx/installer/legacy/Install-Production.bat
+  s_6f3db6b8bcba37::t_6a67304b786fea 2-3
+scripts/windows/edge-nginx/Install.bat
+  s_6f3db6b8bcba37::t_3caa92c96aa55c 6
+scripts/windows/edge-nginx/installer/invoke-elevated-setup.ps1
+  s_6f3db6b8bcba37::t_d6788d24545d6c 44
+  s_6f3db6b8bcba37::t_625632e201f7ed 5-10
+scripts/windows/edge-nginx/README.txt
+  s_6f3db6b8bcba37::t_3980fd7205920e 4-15,17,19,22-24,33
+scripts/windows/edge-nginx/installer/start-withrun-nginx.ps1
+  s_6f3db6b8bcba37::t_37749eae22855b 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cbc95a5e567a08860b15de1124fc3367a6e7910a",
+  "prompts": {},
+  "sessions": {
+    "s_6f3db6b8bcba37": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "a7d29eb4-f01a-4a1c-a4f4-e037902e28cc",
+        "model": "composer-2.5"
+      },
+      "human_author": "Suraj <suraj.takale@elastic.run>"
+    }
+  }
+}
