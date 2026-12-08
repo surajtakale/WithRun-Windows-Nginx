@@ -3,7 +3,7 @@ title WithRun edge nginx - localhost proxy
 cd /d "%~dp0"
 if not exist "%~dp0logs" mkdir "%~dp0logs" 2>nul
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0invoke-elevated-setup.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\invoke-elevated-setup.ps1"
 set ERR=%errorlevel%
 if %ERR% neq 0 (
   echo.

@@ -29,7 +29,7 @@ function Write-StartupAutomationLog {
 }
 
 if (-not (Test-Path -LiteralPath $StatePath)) {
-    Write-StartupLog "No state file at $StatePath - skip (run Install-*.bat first)."
+    Write-StartupLog "No state file at $StatePath - skip (run Install.bat first)."
     exit 0
 }
 

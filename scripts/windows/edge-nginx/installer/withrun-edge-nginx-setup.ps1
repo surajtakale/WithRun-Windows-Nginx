@@ -19,11 +19,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-. (Join-Path $ScriptDir 'installer-logging.ps1')
-. (Join-Path $ScriptDir 'installer-automation.ps1')
-Initialize-InstallerLogFiles -ScriptDir $ScriptDir
-$LogDir = Join-Path $ScriptDir 'logs'
+$InstallerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$PackageRoot = Split-Path -Parent $InstallerDir
+. (Join-Path $InstallerDir 'installer-logging.ps1')
+. (Join-Path $InstallerDir 'installer-automation.ps1')
+Initialize-InstallerLogFiles -ScriptDir $PackageRoot
+$LogDir = Join-Path $PackageRoot 'logs'
 $script:LogPath = $script:InstallerPrimaryLogPath
 $script:InstallerFailed = $false
 
@@ -270,7 +271,7 @@ function Set-WithrunNginxEdgeState {
         [int] $ListenPort
     )
 
-    $configDir = Join-Path $ScriptDir 'config'
+    $configDir = Join-Path $PackageRoot 'config'
     if (-not (Test-Path $configDir)) {
         New-Item -ItemType Directory -Path $configDir -Force | Out-Null
     }
@@ -298,7 +299,7 @@ function Ensure-WithrunNginxStartupTask {
     )
 
     $taskName = 'WithRunEdgeNginx'
-    $startScript = Join-Path $ScriptDir 'start-withrun-nginx.ps1'
+    $startScript = Join-Path $InstallerDir 'start-withrun-nginx.ps1'
 
     if ($WhatIfPreference) {
         Write-LogLine 'INFO' "WhatIf: would write state and register scheduled task '$taskName' (At startup, SYSTEM)"
@@ -313,7 +314,7 @@ function Ensure-WithrunNginxStartupTask {
         UpdatedAt          = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     }
     Set-WithrunNginxEdgeState -NginxExe $NginxExe -NginxRoot $NginxRoot -ListenPort $ListenPort
-    $bootDir = Publish-WithrunEdgeNginxBootAssets -SourceScriptDir $ScriptDir -State $state
+    $bootDir = Publish-WithrunEdgeNginxBootAssets -SourceScriptDir $InstallerDir -State $state
     $startScript = Join-Path $bootDir 'start-withrun-nginx.ps1'
     Write-LogLine 'STEP' "Published boot assets to $bootDir (scheduled task uses this path, not Downloads)"
 
@@ -353,7 +354,7 @@ $startScript
 }
 
 function Resolve-OptionalDefaultAppUpstream {
-    $settingsFile = Join-Path $ScriptDir 'config\install-settings.ps1'
+    $settingsFile = Join-Path $PackageRoot 'config\install-settings.ps1'
     if (Test-Path -LiteralPath $settingsFile) {
         . $settingsFile
         if ($WithrunDefaultAppUpstream) {
@@ -438,14 +439,14 @@ Re-run Install.bat.
         DEFAULT_APP_PROXY_HOST = $defaultAppHost
     }
 
-    $confTemplate = Join-Path $ScriptDir 'templates\withrun-edge-server.conf.template'
-    $htmlTemplate = Join-Path $ScriptDir 'static\check_nginx_health.html'
+    $confTemplate = Join-Path $PackageRoot 'templates\withrun-edge-server.conf.template'
+    $htmlTemplate = Join-Path $PackageRoot 'static\check_nginx_health.html'
     foreach ($required in @($confTemplate, $htmlTemplate)) {
         if (-not (Test-Path -LiteralPath $required)) {
             Stop-InstallerWithError -UserMessage 'Installer files are missing.' -TechnicalDetail @"
 Missing: $required
 
-Copy the full edge-nginx folder from the repo (do not run setup.ps1 from an incomplete zip).
+Copy the full installer package folder (do not run .ps1 files manually from an incomplete zip).
 "@
         }
     }
@@ -551,7 +552,7 @@ $exitCode = 0
 try {
     Initialize-InstallerLog
     Write-LogLine 'INFO' "Started as user: $([Environment]::UserName)"
-    . (Join-Path $ScriptDir 'platform-requirements.ps1')
+    . (Join-Path $InstallerDir 'platform-requirements.ps1')
     Assert-SupportedPlatform
     Assert-Administrator
     Invoke-WithrunEdgeSetup

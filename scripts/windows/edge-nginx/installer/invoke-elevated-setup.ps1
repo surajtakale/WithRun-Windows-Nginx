@@ -2,11 +2,12 @@
 <#
   Double-click entry: requests UAC elevation, then runs withrun-edge-nginx-setup.ps1.
 #>
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$SetupScript = Join-Path $ScriptDir 'withrun-edge-nginx-setup.ps1'
+$InstallerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$PackageRoot = Split-Path -Parent $InstallerDir
+$SetupScript = Join-Path $InstallerDir 'withrun-edge-nginx-setup.ps1'
 
-. (Join-Path $ScriptDir 'installer-logging.ps1')
-Initialize-InstallerLogFiles -ScriptDir $ScriptDir
+. (Join-Path $InstallerDir 'installer-logging.ps1')
+Initialize-InstallerLogFiles -ScriptDir $PackageRoot
 Write-InstallerLog 'INFO' 'invoke-elevated-setup.ps1 started'
 
 function Test-IsAdmin {
@@ -40,7 +41,7 @@ function Exit-InvokeWithCode {
 }
 
 try {
-    . (Join-Path $ScriptDir 'platform-requirements.ps1')
+    . (Join-Path $InstallerDir 'platform-requirements.ps1')
 } catch {
     $msg = "Could not load platform-requirements.ps1: $($_.Exception.Message)"
     Show-UacOrElevationError $msg
